@@ -1,0 +1,25 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600;700&family=Montserrat:wght@300;400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-sans: 'Montserrat', sans-serif;
+    --font-serif: 'Cormorant Garamond', serif;
+  }
+  
+  * {
+    @apply border-gray-200;
+  }
+  
+  body {
+    font-family: var(--font-sans);
+    @apply text-[#1A1A1A] bg-white;
+  }
+  
+  .font-serif {
+    font-family: var(--font-serif);
+  }
+}
