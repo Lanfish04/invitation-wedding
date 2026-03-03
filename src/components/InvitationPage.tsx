@@ -87,20 +87,29 @@ export function InvitationPage() {
   const [rsvpMessage, setRsvpMessage] = useState("");
 
   // Wish State
-  const [wishName, setWishName] = useState("");
-  const [wishMessage, setWishMessage] = useState("");
-  const [wishes, setWishes] = useState<Array<{ name: string; message: string; date: string }>>([
-    {
-      name: "Sarah & Ahmad",
-      message: "Selamat menempuh hidup baru! Semoga menjadi keluarga yang sakinah mawaddah warahmah 💕",
-      date: "2025-02-20"
-    },
-    {
-      name: "Keluarga Besar Rahman",
-      message: "Barakallahu lakuma wa baraka 'alaikuma wa jama'a bainakuma fi khair",
-      date: "2025-02-19"
+ const [wishName, setWishName] = useState("");
+const [wishMessage, setWishMessage] = useState("");
+const [wishLoading, setWishLoading] = useState(false);
+const [wishes, setWishes] = useState<{
+  id: string;
+  name: string;
+  message: string;
+  date: string;
+  createdAt: string;
+}[]>([]);
+
+useEffect(() => {
+  const fetchWishes = async () => {
+    try {
+      const res = await fetch("/api/wishes");
+      const data = await res.json();
+      setWishes(data);
+    } catch (error) {
+      console.error("Gagal mengambil wishes:", error);
     }
-  ]);
+  };
+  fetchWishes();
+}, []);
 
   // Wedding Details
   const weddingDate = new Date("2026-04-25T10:00:00");
@@ -157,25 +166,64 @@ export function InvitationPage() {
   };
 
   // Submit RSVP
-  const handleSubmitRSVP = (e: React.FormEvent) => {
-    e.preventDefault();
-    alert(`Terima kasih ${rsvpName}! RSVP Anda telah diterima.`);
-    setRsvpName("");
-    setRsvpMessage("");
-  };
+const [rsvpLoading, setRsvpLoading] = useState(false);
+const [rsvpSuccess, setRsvpSuccess] = useState(false);
+
+const handleSubmitRSVP = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setRsvpLoading(true);
+  try {
+    const res = await fetch('/api/rvsp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: rsvpName,
+        attendance: rsvpAttending,
+        guestCount: Number(rsvpGuests),
+        message: rsvpMessage
+      })
+    });
+
+    if (!res.ok) throw new Error('Gagal mengirim RSVP');
+
+    setRsvpSuccess(true);
+    setRsvpName('');
+    setRsvpGuests('1');
+    setRsvpMessage('');
+  } catch (err) {
+    alert('Gagal mengirim RSVP, coba lagi.');
+  } finally {
+    setRsvpLoading(false);
+  }
+};
 
   // Submit Wish
-  const handleSubmitWish = (e: React.FormEvent) => {
-    e.preventDefault();
-    const newWish = {
-      name: wishName,
-      message: wishMessage,
-      date: new Date().toISOString().split("T")[0],
-    };
-    setWishes([newWish, ...wishes]);
-    setWishName("");
-    setWishMessage("");
-  };
+const handleSubmitWish = async (e: React.FormEvent) => {
+  e.preventDefault();
+  setWishLoading(true);
+  try {
+    const res = await fetch('/api/wishes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: wishName, message: wishMessage })
+    });
+
+    if (!res.ok) throw new Error('Gagal mengirim ucapan');
+
+    // Refetch dan replace seluruh state
+    const refetch = await fetch('/api/wishes');
+    const updatedWishes = await refetch.json();
+    setWishes(updatedWishes);
+
+    setWishName('');
+    setWishMessage('');
+
+  } catch (err) {
+    alert('Gagal mengirim ucapan, coba lagi.');
+  } finally {
+    setWishLoading(false);
+  }
+};
 
   // Save to Calendar
   const handleSaveToCalendar = () => {
@@ -717,12 +765,19 @@ END:VCALENDAR`;
               </motion.div>
 
               <motion.div variants={scaleIn} whileHover={{ scale: 1.02 }}>
+                 {rsvpSuccess ? (
+                    <div className="text-center py-4 text-[#6B5A52] text-sm">
+                      Terima kasih! Konfirmasi kehadiran kamu sudah diterima.
+                    </div>
+                                 ) : (
                 <Button
                   type="submit"
+                  disabled={rsvpLoading}
                   className="w-full bg-[#6B5A52] hover:bg-[#1A1A1A] text-white py-5 rounded-full text-xs tracking-wider uppercase transition-all"
-                >
-                  Kirim Konfirmasi
+>
+                  {rsvpLoading ? 'Mengirim...' : 'Kirim Konfirmasi'}
                 </Button>
+                )}
               </motion.div>
             </form>
           </motion.div>
@@ -767,38 +822,44 @@ END:VCALENDAR`;
               </div>
               <motion.div whileHover={{ scale: 1.02 }}>
                 <Button
-                  type="submit"
-                  className="w-full bg-[#6B5A52] hover:bg-[#1A1A1A] text-white py-5 rounded-full text-xs tracking-wider uppercase transition-all"
-                >
-                  Kirim Ucapan
-                </Button>
+                    type="submit"
+                    disabled={wishLoading}
+                    className="w-full bg-[#6B5A52] hover:bg-[#1A1A1A] text-white py-5 rounded-full text-xs tracking-wider uppercase transition-all disabled:opacity-60"
+                      >
+                    {wishLoading ? 'Mengirim...' : 'Kirim Ucapan'}
+                  </Button>
               </motion.div>
             </form>
           </motion.div>
 
           {/* Wishes List */}
-          <motion.div variants={staggerContainer} className="space-y-4 max-h-96 overflow-y-auto">
-            {wishes.map((wish, index) => (
-              <motion.div 
-                key={index}
+      <motion.div variants={staggerContainer} className="space-y-4 max-h-96 overflow-y-auto overflow-x-hidden pr-1">
+        {wishes.length === 0 ? (
+          <p className="text-center text-xs text-[#8B7267] py-6">
+           Belum ada ucapan. Jadilah yang pertama! 🤍
+          </p>
+            ) : (
+            wishes.map((wish) => (
+              <motion.div
+                key={wish.id}
                 variants={fadeInUp}
                 whileHover={{ scale: 1.02 }}
-                className="bg-white rounded-2xl p-6 shadow-sm border border-[#E8D5D0]"
-              >
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 bg-[#F4E5E0] rounded-full flex items-center justify-center flex-shrink-0">
-                    <span className="text-sm text-[#6B5A52]">{wish.name[0]}</span>
+                className="bg-white rounded-2xl p-6 shadow-sm border border-[#E8D5D0]">
+        <div className="flex items-start gap-4">
+          <div className="w-10 h-10 bg-[#F4E5E0] rounded-full flex items-center justify-center flex-shrink-0">
+            <span className="text-sm text-[#6B5A52]">{wish.name[0].toUpperCase()}</span>
+          </div>
+              <div className="flex-1">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-sm text-[#1A1A1A] font-medium">{wish.name}</p>
+                  <p className="text-xs text-[#8B7267]">{wish.date}</p>
                   </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-sm text-[#1A1A1A] font-medium">{wish.name}</p>
-                      <p className="text-xs text-[#8B7267]">{wish.date}</p>
-                    </div>
-                    <p className="text-xs text-[#6B5A52] leading-relaxed">{wish.message}</p>
-                  </div>
+                  <p className="text-xs text-[#6B5A52] leading-relaxed">{wish.message}</p>
+                </div>
                 </div>
               </motion.div>
-            ))}
+              ))
+            )}
           </motion.div>
         </motion.div>
       </AnimatedSection>
